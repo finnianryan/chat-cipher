@@ -1,0 +1,38 @@
+{
+  "name": "chat-cipher",
+  "version": "1.0.0",
+  "description": "Local end-to-end pure-letter (Base52) cipher compiler for SMS and messaging apps",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [
+    "cryptography",
+    "base52",
+    "aes-256-ctr",
+    "hmac-sha256",
+    "pbkdf2",
+    "hkdf",
+    "offline-web-app",
+    "cli",
+    "end-to-end-encryption"
+  ],
+  "bin": {
+    "chat": "./dist/cli/index.js"
+  },
+  "scripts": {
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "typecheck": "tsc --noEmit",
+    "build:cli": "esbuild src/cli/index.ts --bundle --platform=node --format=esm --target=node24 --banner:js=\"#!/usr/bin/env node\" --outfile=dist/cli/index.js",
+    "build:web": "node scripts/build-web.mjs",
+    "build": "npm run typecheck && npm run build:cli && npm run build:web",
+    "test:build": "esbuild tests/base52.test.ts tests/cipher.test.ts --bundle --platform=node --format=esm --target=node24 --outdir=dist/tests --out-extension:.js=.mjs",
+    "test": "npm run test:build && node --test dist/tests/base52.test.mjs dist/tests/cipher.test.mjs && node -e \"require('fs').rmSync('dist/tests',{recursive:true,force:true})\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}

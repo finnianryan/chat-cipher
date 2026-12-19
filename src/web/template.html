@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+  <title>chat-cipher — 一次性离线加密工具</title>
+  <style>/* __INLINE_CSS__ */</style>
+</head>
+<body>
+  <div class="page">
+    <!-- Minimal Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-name">chat-cipher</span>
+        <span class="badge-offline" id="badge-offline" title="CSP 强制禁止任何网络连接，且不向浏览器写入任何本地存储">
+          <i class="dot" aria-hidden="true"></i>
+          <span id="badge-offline-text">纯内存 · 零存储 · 离线</span>
+        </span>
+      </div>
+      <div class="topbar-actions">
+        <button class="ghost-btn" id="btn-open-tools" type="button">工具</button>
+        <button class="ghost-btn" id="btn-wipe-all" type="button" title="立即清空页面内所有口令、明文与密文">清屏</button>
+        <button class="ghost-btn" id="btn-theme" type="button" aria-label="切换主题">暗色</button>
+        <button class="ghost-btn" id="btn-lang" type="button" aria-label="Switch to English">EN</button>
+      </div>
+    </header>
+
+    <!-- Environment Diagnostic Banner (only shown if crypto.subtle is unavailable) -->
+    <div class="env-alert hidden" id="env-alert" role="alert"></div>
+
+    <!-- Centered Workbench Card -->
+    <main class="card">
+      <!-- Mode Switcher -->
+      <div class="segmented" id="mode-tablist" role="tablist" aria-label="加解密模式">
+        <button class="seg-tab active" id="tab-encrypt" data-tab="encrypt" role="tab" aria-selected="true" type="button">
+          加密消息
+        </button>
+        <button class="seg-tab" id="tab-decrypt" data-tab="decrypt" role="tab" aria-selected="false" type="button">
+          解密消息
+        </button>
+      </div>
+
+      <!-- ================= ENCRYPT VIEW ================= -->
+      <section class="pane active" id="pane-encrypt" role="tabpanel" aria-labelledby="tab-encrypt">
+        <div class="field-row">
+          <div class="field">
+            <label for="enc-recipient" id="lbl-enc-recipient">接收人</label>
+            <input
+              id="enc-recipient"
+              type="text"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="例如：Alice（双方一致）"
+            />
+          </div>
+          <div class="field">
+            <div class="label-row">
+              <label for="enc-secret" id="lbl-enc-secret">口令或密钥</label>
+              <span class="hint-chip" id="enc-secret-chip">留空自动生成</span>
+            </div>
+            <div class="input-action">
+              <input
+                id="enc-secret"
+                type="password"
+                autocomplete="off"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="留空生成一次性随机密钥"
+              />
+              <button class="inline-btn" id="btn-enc-secret-toggle" type="button">显示</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="enc-plain" id="lbl-enc-plain">明文消息</label>
+            <span class="meta-text" id="enc-telemetry">0 字节</span>
+          </div>
+          <textarea
+            id="enc-plain"
+            rows="5"
+            autocomplete="off"
+            placeholder="输入要加密的内容…（快捷键 Ctrl+Enter 立即加密）"
+          ></textarea>
+        </div>
+
+        <div class="action-bar">
+          <label class="ttl-picker" for="enc-ttl">
+            <span id="lbl-enc-ttl">有效期</span>
+            <select id="enc-ttl">
+              <option value="0" selected>永不过期</option>
+              <option value="600">10 分钟</option>
+              <option value="3600">1 小时</option>
+              <option value="86400">24 小时</option>
+              <option value="604800">7 天</option>
+            </select>
+          </label>
+          <button class="primary-btn" id="btn-encrypt" type="button">加密生成密文</button>
+        </div>
+
+        <div class="error-box hidden" id="enc-error" role="alert"></div>
+
+        <!-- Encrypt Result -->
+        <div class="result-panel hidden" id="enc-result">
+          <div class="generated-key-box hidden" id="enc-generated-key-box">
+            <div class="result-head">
+              <span class="result-label" id="lbl-gen-key">一次性随机密钥（请通过另一渠道告知对方）</span>
+              <button class="mini-btn" id="btn-copy-gen-key" type="button">复制密钥</button>
+            </div>
+            <div class="mono-box key-text" id="enc-generated-key"></div>
+          </div>
+
+          <div class="result-head">
+            <span class="result-label" id="enc-result-meta">纯字母密文（Protocol v2）</span>
+            <div class="result-actions">
+              <button class="mini-btn" id="btn-toggle-group" type="button">5 位分组</button>
+              <button class="mini-btn" id="btn-send-to-decrypt" type="button">填入解密校验</button>
+              <button class="mini-btn accent" id="btn-copy-cipher" type="button">复制密文</button>
+            </div>
+          </div>
+          <div class="mono-box cipher-text" id="enc-cipher-output"></div>
+        </div>
+      </section>
+
+      <!-- ================= DECRYPT VIEW ================= -->
+      <section class="pane" id="pane-decrypt" role="tabpanel" aria-labelledby="tab-decrypt">
+        <div class="field-row">
+          <div class="field">
+            <label for="dec-recipient" id="lbl-dec-recipient">接收人</label>
+            <input
+              id="dec-recipient"
+              type="text"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="与发送方保持一致"
+            />
+          </div>
+          <div class="field">
+            <div class="label-row">
+              <label for="dec-secret" id="lbl-dec-secret">口令或密钥</label>
+              <span class="hint-chip" id="dec-secret-chip">必填</span>
+            </div>
+            <div class="input-action">
+              <input
+                id="dec-secret"
+                type="password"
+                autocomplete="off"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="输入约定口令或一次性密钥"
+              />
+              <button class="inline-btn" id="btn-dec-secret-toggle" type="button">显示</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="dec-cipher" id="lbl-dec-cipher">纯字母密文</label>
+            <span class="meta-text" id="lbl-dec-cipher-meta">自动忽略空格与换行</span>
+          </div>
+          <textarea
+            id="dec-cipher"
+            class="mono-input"
+            rows="5"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            placeholder="粘贴纯字母 Base52 密文…（快捷键 Ctrl+Enter 立即解密）"
+          ></textarea>
+        </div>
+
+        <div class="action-bar end">
+          <button class="primary-btn" id="btn-decrypt" type="button">解密还原明文</button>
+        </div>
+
+        <div class="error-box hidden" id="dec-error" role="alert"></div>
+
+        <!-- Decrypt Result -->
+        <div class="result-panel hidden" id="dec-result">
+          <div class="result-head">
+            <span class="result-label" id="dec-result-meta">解密成功</span>
+            <div class="result-actions">
+              <button class="mini-btn" id="btn-burn-dec" type="button">阅后清空</button>
+              <button class="mini-btn accent" id="btn-copy-plain" type="button">复制明文</button>
+            </div>
+          </div>
+          <div class="plain-output" id="dec-plain-output"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot-note" id="foot-note">
+      AES-256-CTR · 独立 HMAC-SHA256 · PBKDF2-SHA512 (310,000) · 16B 长度填充 · 刷新页面即清空内存数据
+    </footer>
+  </div>
+
+  <!-- Lightweight Tools Modal -->
+  <div class="modal-backdrop hidden" id="tools-modal" role="dialog" aria-modal="true" aria-labelledby="tools-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="tools-title">一次性密钥与密文工具</h2>
+        <button class="ghost-btn" id="btn-close-tools" type="button" aria-label="关闭">关闭</button>
+      </div>
+
+      <div class="tool-block">
+        <div class="result-head">
+          <span class="result-label" id="lbl-tool-gen-key">生成一次性 256-bit 纯字母随机密钥</span>
+          <div class="result-actions">
+            <button class="mini-btn" id="btn-tool-regen" type="button">重新生成</button>
+            <button class="mini-btn accent" id="btn-tool-copy-key" type="button">复制</button>
+          </div>
+        </div>
+        <div class="mono-box key-text" id="tool-key-output"></div>
+      </div>
+
+      <div class="tool-block">
+        <div class="result-head">
+          <span class="result-label" id="lbl-tool-inspect">密文结构解析（无需密钥）</span>
+          <button class="mini-btn" id="btn-tool-clear" type="button">清空</button>
+        </div>
+        <textarea
+          id="tool-packet-input"
+          class="mono-input"
+          rows="3"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          placeholder="粘贴 Base52 密文，查看协议版本、时间窗、TTL 标记与字节结构…"
+        ></textarea>
+        <div class="inspect-grid" id="tool-inspect-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script>/* __INLINE_JS__ */</script>
+</body>
+</html>
